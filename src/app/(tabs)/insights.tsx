@@ -1,11 +1,14 @@
-import React from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
   ScrollView,
   Platform,
+  RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
+import { useAppAuth } from '@/context/auth-context';
 import {
   PieChart,
   Lightbulb,
@@ -18,7 +21,30 @@ import {
 import { BrandIcon } from '@/components/brand-icon';
 
 export default function InsightsScreen() {
-  const { subscriptions, getTotalMonthlySpend, getTotalYearlySpend, currency } = useSubscriptionStore();
+  const { user, isSignedIn } = useAppAuth();
+  const {
+    subscriptions,
+    getTotalMonthlySpend,
+    getTotalYearlySpend,
+    fetchSubscriptions,
+    currency,
+  } = useSubscriptionStore();
+  const [refreshing, setRefreshing] = useState(false);
+
+  const userId = user?.id;
+  useFocusEffect(
+    useCallback(() => {
+      if (isSignedIn && userId) {
+        fetchSubscriptions(userId);
+      }
+    }, [isSignedIn, userId, fetchSubscriptions])
+  );
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchSubscriptions(user?.id);
+    setRefreshing(false);
+  };
 
   const monthlyTotal = getTotalMonthlySpend();
   const yearlyTotal = getTotalYearlySpend();
@@ -55,6 +81,9 @@ export default function InsightsScreen() {
       <ScrollView
         style={{ flex: 1 }}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#F1654C" />
+        }
         contentContainerStyle={{
           paddingHorizontal: 20,
           paddingTop: Platform.OS === 'android' ? 24 : 12,
@@ -100,7 +129,9 @@ export default function InsightsScreen() {
           <View className="flex-1">
             <Text className="text-xs font-bold text-orange-900">Optimization Tip</Text>
             <Text className="text-[11px] text-orange-800 mt-0.5 leading-4 font-medium">
-              Switching your monthly Adobe and streaming subscriptions to annual cycles can save you up to 18% per year.
+              {topSpenders.length > 0
+                ? `Switching your monthly ${topSpenders[0].name} and recurring plans to annual cycles can save up to 18% per year.`
+                : 'Add your active subscriptions to unlock personalized spending insights and annual savings tips.'}
             </Text>
           </View>
         </View>
@@ -149,7 +180,12 @@ export default function InsightsScreen() {
         <View className="p-5 rounded-3xl bg-white border border-slate-200/90 shadow-xs mb-6">
           <Text className="text-base font-black text-slate-900 mb-3">Highest Cost Subscriptions</Text>
 
-          {topSpenders.map((sub, idx) => (
+          {topSpenders.length === 0 ? (
+            <Text className="text-xs text-slate-400 text-center py-4">
+              No active subscriptions yet.
+            </Text>
+          ) : (
+            topSpenders.map((sub, idx) => (
             <View
               key={sub.id}
               className={`flex-row items-center justify-between py-2.5 ${
@@ -176,7 +212,8 @@ export default function InsightsScreen() {
                 {formatCurrency(sub.price, currency)}
               </Text>
             </View>
-          ))}
+          ))
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>

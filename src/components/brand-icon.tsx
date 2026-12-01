@@ -19,7 +19,7 @@ interface BrandIconProps {
 }
 
 export function BrandIcon({ name, logoType, size = 44 }: BrandIconProps) {
-  const normalized = (logoType || name.toLowerCase()).trim();
+  const normalized = (logoType && logoType !== 'generic' ? logoType : name).toLowerCase().trim();
 
   // Adobe Creative Cloud
   if (normalized.includes('adobe')) {

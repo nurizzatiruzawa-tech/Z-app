@@ -11,7 +11,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { useSignIn } from '@/context/clerk-adapter';
 import * as WebBrowser from 'expo-web-browser';
 import {
   Eye,
@@ -21,6 +20,7 @@ import {
   CheckCircle2,
 } from 'lucide-react-native';
 import { useAppAuth } from '@/context/auth-context';
+import { useSubscriptionStore } from '@/store/useSubscriptionStore';
 
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
   WebBrowser.maybeCompleteAuthSession();
@@ -29,8 +29,8 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
 export default function SignInScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ email?: string; registered?: string }>();
-  const { isClerkConfigured, signInAsGuest, setUserProfile } = useAppAuth();
-  const { signIn, setActive, isLoaded } = useSignIn();
+  const { login, signInAsGuest } = useAppAuth();
+  const { fetchSubscriptions } = useSubscriptionStore();
 
   const [email, setEmail] = useState(params.email || '');
   const [password, setPassword] = useState('');
@@ -39,61 +39,34 @@ export default function SignInScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage] = useState<string | null>(
     params.registered === 'true'
-      ? 'Account created successfully! Please sign in with your email and password.'
+      ? 'Akaun berjaya dicipta! Sila log masuk dengan email dan password anda.'
       : null
   );
 
   const handleSignIn = async () => {
     if (!email.trim() || !password) {
-      setErrorMessage('Please enter both email and password.');
+      setErrorMessage('Sila masukkan email dan password.');
       return;
     }
 
-    if (password.length < 8) {
-      setErrorMessage('Password must be at least 8 characters long.');
+    if (password.length < 6) {
+      setErrorMessage('Password sekurang-kurangnya 6 aksara.');
       return;
     }
 
     setErrorMessage(null);
     setLoading(true);
 
-    if (!isClerkConfigured || !isLoaded || !signIn) {
-      // Local fallback
-      await setUserProfile({
-        email: email.trim(),
-        name: email.trim().split('@')[0],
-        isLoggedIn: true,
-      });
-      setLoading(false);
-      router.replace('/(tabs)');
-      return;
-    }
-
     try {
-      const result = await signIn.create({
-        identifier: email.trim(),
-        password,
-      });
+      // Log masuk terus ke pangkalan data Laravel (MySQL) via Axios
+      const res = await login(email.trim(), password);
 
-      if (result.status === 'complete') {
-        await setActive({ session: result.createdSessionId });
-        await setUserProfile({
-          email: email.trim(),
-          isLoggedIn: true,
-        });
-        router.replace('/(tabs)');
-      } else {
-        setErrorMessage('Verification required. Please check your account.');
-      }
+      // Muat semula langganan dari database Laravel untuk user yang log masuk
+      await fetchSubscriptions(res?.user?.id ? String(res.user.id) : undefined);
+
+      router.replace('/(tabs)');
     } catch (err: any) {
-      const errCode = err.errors?.[0]?.code;
-      const msg = err.errors?.[0]?.longMessage || err.errors?.[0]?.message || 'Sign in failed. Please check credentials.';
-
-      if (errCode === 'session_exists') {
-        router.replace('/(tabs)');
-        return;
-      }
-
+      const msg = err.message || 'Log masuk gagal. Sila semak email dan password.';
       setErrorMessage(msg);
     } finally {
       setLoading(false);
@@ -159,7 +132,7 @@ export default function SignInScreen() {
               <Text className="text-xs font-bold text-slate-700 mb-2">Email</Text>
               <TextInput
                 className="bg-white border border-slate-300 rounded-2xl px-4 py-3.5 text-sm text-slate-900 shadow-xs"
-                placeholder="Enter your email"
+                placeholder="test@mail.com"
                 placeholderTextColor="#94a3b8"
                 value={email}
                 onChangeText={setEmail}
@@ -186,7 +159,7 @@ export default function SignInScreen() {
               <View className="flex-row items-center bg-white border border-slate-300 rounded-2xl px-4 shadow-xs">
                 <TextInput
                   className="flex-1 py-3.5 text-sm text-slate-900"
-                  placeholder="Enter your password (min. 8 characters)"
+                  placeholder="Enter your password"
                   placeholderTextColor="#94a3b8"
                   value={password}
                   onChangeText={(val) => {

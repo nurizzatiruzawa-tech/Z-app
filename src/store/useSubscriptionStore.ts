@@ -6,6 +6,15 @@ import {
   formatCurrency,
   CurrencyOption,
 } from '@/utils/currency';
+import {
+  getSubscriptions as fetchSubsApi,
+  addSubscription as addSubApi,
+  updateSubscription as updateSubApi,
+  toggleSubscription as toggleSubApi,
+  deleteSubscription as deleteSubApi,
+  getStoredToken,
+  getStoredUser,
+} from '@/services/services';
 
 export { CURRENCIES, getCurrencySymbol, formatCurrency, CurrencyOption };
 
@@ -21,8 +30,8 @@ export interface SubscriptionItem {
   daysLeft: number;
   isActive: boolean;
   remindDaysBefore: number;
-  paymentMethod?: string; // e.g. "Visa •••• 4242", "Apple Pay", "Mastercard"
-  cardColor: string; // Pastel/brand card background color
+  paymentMethod?: string;
+  cardColor: string;
   iconColor: string;
   logoType?: 'adobe' | 'spotify' | 'notion' | 'dropbox' | 'openai' | 'medium' | 'generic';
   notes?: string | null;
@@ -32,151 +41,20 @@ export const SUBSCRIPTION_CATEGORIES = [
   { id: 'All', label: 'All', color: '#F1654C' },
   { id: 'Design', label: 'Design', color: '#F7D267' },
   { id: 'Productivity', label: 'Productivity', color: '#BFDCF6' },
+  { id: 'AI & Tech', label: 'AI & Tech', color: '#10B981' },
   { id: 'Music', label: 'Music', color: '#22c55e' },
   { id: 'Cloud', label: 'Cloud', color: '#38bdf8' },
   { id: 'Entertainment', label: 'Entertainment', color: '#f87171' },
 ] as const;
 
-export const INITIAL_SUBSCRIPTIONS: SubscriptionItem[] = [
-  {
-    id: 1,
-    userId: 'demo_user',
-    name: 'Adobe Creative Cloud',
-    price: 77.49,
-    currency: 'USD',
-    category: 'Design',
-    billingCycle: 'monthly',
-    renewalDate: '2026-06-25',
-    daysLeft: 14,
-    isActive: true,
-    remindDaysBefore: 3,
-    paymentMethod: 'Mastercard •••• 8821',
-    cardColor: '#F7D267', // Golden Yellow from Figma
-    iconColor: '#000000',
-    logoType: 'adobe',
-    notes: 'All Apps photography & design suite',
-  },
-  {
-    id: 2,
-    userId: 'demo_user',
-    name: 'Open AI',
-    price: 42.25,
-    currency: 'USD',
-    category: 'Productivity',
-    billingCycle: 'monthly',
-    renewalDate: '2026-06-05',
-    daysLeft: 8,
-    isActive: true,
-    remindDaysBefore: 3,
-    paymentMethod: 'Visa •••• 4242',
-    cardColor: '#BFDCF6', // Soft Sky Blue from Figma
-    iconColor: '#0f172a',
-    logoType: 'openai',
-    notes: 'ChatGPT Plus & API usage credits',
-  },
-  {
-    id: 3,
-    userId: 'demo_user',
-    name: 'Medium',
-    price: 13.08,
-    currency: 'USD',
-    category: 'Productivity',
-    billingCycle: 'monthly',
-    renewalDate: '2026-06-12',
-    daysLeft: 12,
-    isActive: true,
-    remindDaysBefore: 2,
-    paymentMethod: 'PayPal',
-    cardColor: '#C4E4D8', // Soft Mint Green from Figma
-    iconColor: '#000000',
-    logoType: 'medium',
-    notes: 'Unlimited membership reading',
-  },
-  {
-    id: 4,
-    userId: 'demo_user',
-    name: 'Spotify',
-    price: 5.99,
-    currency: 'USD',
-    category: 'Music',
-    billingCycle: 'monthly',
-    renewalDate: '2026-11-18',
-    daysLeft: 2,
-    isActive: true,
-    remindDaysBefore: 2,
-    paymentMethod: 'Apple Pay',
-    cardColor: '#D7F0DC',
-    iconColor: '#1DB954',
-    logoType: 'spotify',
-    notes: 'Student Premium subscription',
-  },
-  {
-    id: 5,
-    userId: 'demo_user',
-    name: 'Notion',
-    price: 12.0,
-    currency: 'USD',
-    category: 'Productivity',
-    billingCycle: 'monthly',
-    renewalDate: '2026-11-20',
-    daysLeft: 4,
-    isActive: true,
-    remindDaysBefore: 2,
-    paymentMethod: 'Visa •••• 4242',
-    cardColor: '#EFE8DE',
-    iconColor: '#000000',
-    logoType: 'notion',
-    notes: 'Workspace Plus plan',
-  },
-  {
-    id: 6,
-    userId: 'demo_user',
-    name: 'Dropbox',
-    price: 10.0,
-    currency: 'USD',
-    category: 'Cloud',
-    billingCycle: 'monthly',
-    renewalDate: '2026-12-18',
-    daysLeft: 32,
-    isActive: true,
-    remindDaysBefore: 5,
-    paymentMethod: 'Google Pay',
-    cardColor: '#D8E8F8',
-    iconColor: '#0061FF',
-    logoType: 'dropbox',
-    notes: 'Cloud backup storage',
-  },
-];
-
-export const UPCOMING_PRESETS = [
-  {
-    name: 'Spotify',
-    price: 5.99,
-    daysLeft: '2 days left',
-    logoType: 'spotify',
-  },
-  {
-    name: 'Notion',
-    price: 12.0,
-    daysLeft: '4 days left',
-    logoType: 'notion',
-  },
-  {
-    name: 'Dropbox',
-    price: 10.0,
-    daysLeft: '32 days left',
-    logoType: 'dropbox',
-  },
-];
-
 export const POPULAR_PRESETS = [
   {
     name: 'Netflix',
     price: 15.49,
-    currency: 'USD',
+    currency: 'MYR',
     category: 'Entertainment',
     billingCycle: 'monthly' as const,
-    renewalDate: '2026-11-28',
+    renewalDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
     remindDaysBefore: 3,
     paymentMethod: 'Mastercard •••• 8821',
     iconColor: '#E50914',
@@ -186,10 +64,10 @@ export const POPULAR_PRESETS = [
   {
     name: 'Spotify',
     price: 5.99,
-    currency: 'USD',
+    currency: 'MYR',
     category: 'Music',
     billingCycle: 'monthly' as const,
-    renewalDate: '2026-11-18',
+    renewalDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
     remindDaysBefore: 2,
     paymentMethod: 'Apple Pay',
     iconColor: '#1DB954',
@@ -199,10 +77,10 @@ export const POPULAR_PRESETS = [
   {
     name: 'Adobe Creative Cloud',
     price: 77.49,
-    currency: 'USD',
+    currency: 'MYR',
     category: 'Design',
     billingCycle: 'monthly' as const,
-    renewalDate: '2026-06-25',
+    renewalDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
     remindDaysBefore: 3,
     paymentMethod: 'Mastercard •••• 8821',
     iconColor: '#000000',
@@ -212,10 +90,10 @@ export const POPULAR_PRESETS = [
   {
     name: 'Open AI',
     price: 42.25,
-    currency: 'USD',
+    currency: 'MYR',
     category: 'Productivity',
     billingCycle: 'monthly' as const,
-    renewalDate: '2026-06-05',
+    renewalDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
     remindDaysBefore: 3,
     paymentMethod: 'Visa •••• 4242',
     iconColor: '#0f172a',
@@ -225,10 +103,10 @@ export const POPULAR_PRESETS = [
   {
     name: 'Notion',
     price: 12.0,
-    currency: 'USD',
+    currency: 'MYR',
     category: 'Productivity',
     billingCycle: 'monthly' as const,
-    renewalDate: '2026-11-20',
+    renewalDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
     remindDaysBefore: 2,
     paymentMethod: 'Visa •••• 4242',
     iconColor: '#000000',
@@ -238,10 +116,10 @@ export const POPULAR_PRESETS = [
   {
     name: 'Dropbox',
     price: 10.0,
-    currency: 'USD',
+    currency: 'MYR',
     category: 'Cloud',
     billingCycle: 'monthly' as const,
-    renewalDate: '2026-12-18',
+    renewalDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
     remindDaysBefore: 5,
     paymentMethod: 'Google Pay',
     iconColor: '#0061FF',
@@ -276,7 +154,6 @@ interface SubscriptionState {
   searchQuery: string;
   activeFilter: 'all' | 'active' | 'inactive';
   currency: string;
-  balance: number;
   isLoading: boolean;
   error: string | null;
 
@@ -285,6 +162,7 @@ interface SubscriptionState {
   setActiveFilter: (filter: 'all' | 'active' | 'inactive') => void;
   setCurrency: (currency: string) => void;
   initCurrency: () => Promise<void>;
+  clearSubscriptions: () => void;
 
   fetchSubscriptions: (userId?: string) => Promise<void>;
   addSubscription: (
@@ -302,19 +180,93 @@ interface SubscriptionState {
 
 const STORAGE_CURRENCY_KEY = 'recurly_preferred_currency';
 
+function resolveLogoType(name: string): SubscriptionItem['logoType'] {
+  const lower = name.toLowerCase();
+  if (lower.includes('adobe')) return 'adobe';
+  if (lower.includes('spotify')) return 'spotify';
+  if (lower.includes('notion')) return 'notion';
+  if (lower.includes('dropbox')) return 'dropbox';
+  if (lower.includes('open') || lower.includes('chatgpt') || lower.includes('gpt')) return 'openai';
+  if (lower.includes('medium')) return 'medium';
+  return 'generic';
+}
+
+const PASTEL_PALETTE = ['#F7D267', '#BFDCF6', '#C4E4D8', '#D7F0DC', '#EFE8DE', '#D8E8F8', '#FEE2E2'];
+
+function isLightHex(hex?: string): boolean {
+  if (!hex || !hex.startsWith('#') || (hex.length !== 7 && hex.length !== 4)) return false;
+  let r = 0, g = 0, b = 0;
+  if (hex.length === 4) {
+    r = parseInt(hex[1] + hex[1], 16);
+    g = parseInt(hex[2] + hex[2], 16);
+    b = parseInt(hex[3] + hex[3], 16);
+  } else {
+    r = parseInt(hex.slice(1, 3), 16);
+    g = parseInt(hex.slice(3, 5), 16);
+    b = parseInt(hex.slice(5, 7), 16);
+  }
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.72;
+}
+
+function resolveCardColor(category: string, name: string, rawColor?: string): string {
+  if (rawColor && isLightHex(rawColor)) {
+    return rawColor;
+  }
+  const lower = name.toLowerCase();
+  if (lower.includes('adobe')) return '#F7D267';
+  if (lower.includes('open') || lower.includes('chatgpt')) return '#D7F0DC';
+  if (lower.includes('medium')) return '#C4E4D8';
+  if (lower.includes('spotify')) return '#D7F0DC';
+  if (lower.includes('notion')) return '#EFE8DE';
+  if (lower.includes('dropbox') || lower.includes('icloud') || lower.includes('google')) return '#D8E8F8';
+  if (lower.includes('netflix') || lower.includes('youtube')) return '#FEE2E2';
+  if (lower.includes('canva') || lower.includes('figma')) return '#E0E7FF';
+  if (lower.includes('claude')) return '#FEF3C7';
+  const catLower = (category || '').toLowerCase();
+  if (catLower.includes('design')) return '#F7D267';
+  if (catLower.includes('entertainment')) return '#FEE2E2';
+  if (catLower.includes('cloud')) return '#D8E8F8';
+  if (catLower.includes('music')) return '#D7F0DC';
+  return PASTEL_PALETTE[name.length % PASTEL_PALETTE.length];
+}
+
+function calculateDaysLeft(renewalDateStr?: string): number {
+  if (!renewalDateStr) return 30;
+  try {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const target = new Date(renewalDateStr);
+    target.setHours(0, 0, 0, 0);
+    const diffMs = target.getTime() - today.getTime();
+    const days = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+    return days >= 0 ? days : 0;
+  } catch {
+    return 30;
+  }
+}
+
 export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
-  subscriptions: INITIAL_SUBSCRIPTIONS,
+  subscriptions: [], // Zero dummy data — starts clean for every new user
   selectedCategory: 'All',
   searchQuery: '',
   activeFilter: 'all',
-  currency: 'USD',
-  balance: 2489.48, // As shown in the tutorial screenshot
+  currency: 'MYR',
   isLoading: false,
   error: null,
 
   setSelectedCategory: (category) => set({ selectedCategory: category }),
   setSearchQuery: (query) => set({ searchQuery: query }),
   setActiveFilter: (filter) => set({ activeFilter: filter }),
+  clearSubscriptions: () =>
+    set({
+      subscriptions: [],
+      selectedCategory: 'All',
+      searchQuery: '',
+      activeFilter: 'all',
+      error: null,
+      isLoading: false,
+    }),
 
   setCurrency: (currency) => {
     set({ currency });
@@ -350,60 +302,125 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
     }
   },
 
-  fetchSubscriptions: async (userId = 'demo_user') => {
+  // Muat turun senarai subscriptions sebenar daripada pangkalan data Laravel (MySQL) via Axios
+  fetchSubscriptions: async (userId) => {
+    const storedUser = await getStoredUser();
+    const resolvedUserId = userId || (storedUser?.id ? String(storedUser.id) : undefined);
+
+    if (resolvedUserId === 'demo_user') {
+      set({ isLoading: false, error: null });
+      return;
+    }
+
+    const token = await getStoredToken();
+    if (!token) {
+      set({ subscriptions: [], isLoading: false, error: null });
+      return;
+    }
+
     set({ isLoading: true, error: null });
     try {
-      const res = await fetch(`/api/subscriptions?userId=${userId}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data) && data.length > 0) {
-          const parsed = data.map((d, index) => ({
-            ...d,
-            price: parseFloat(d.price) || 0,
-            cardColor: d.cardColor || INITIAL_SUBSCRIPTIONS[index % INITIAL_SUBSCRIPTIONS.length].cardColor,
-            daysLeft: d.daysLeft || 7,
-            paymentMethod: d.paymentMethod || INITIAL_SUBSCRIPTIONS[index % INITIAL_SUBSCRIPTIONS.length].paymentMethod || 'Credit Card',
-          }));
-          set({ subscriptions: parsed, isLoading: false });
-          return;
-        }
+      const data = await fetchSubsApi();
+      if (Array.isArray(data)) {
+        const parsed: SubscriptionItem[] = data.map((d: any) => {
+          const subName = d.name || 'Subscription';
+          const subCat = d.category || 'Entertainment';
+          const renewal = d.renewal_date || d.next_billing_date || d.renewalDate || new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
+          return {
+            id: d.id,
+            userId: d.user_id ? String(d.user_id) : (resolvedUserId || 'active_user'),
+            name: subName,
+            price: typeof d.price === 'string' ? parseFloat(d.price) : Number(d.price) || 0,
+            currency: d.currency || get().currency || 'MYR',
+            category: subCat,
+            billingCycle: (d.billing_cycle || d.billingCycle || 'monthly') as any,
+            renewalDate: renewal,
+            daysLeft: typeof d.days_left === 'number' ? d.days_left : (typeof d.daysLeft === 'number' ? d.daysLeft : calculateDaysLeft(renewal)),
+            isActive: d.is_active !== undefined ? Boolean(d.is_active) : (d.isActive !== undefined ? Boolean(d.isActive) : true),
+            remindDaysBefore: d.remind_days_before || d.remindDaysBefore || 3,
+            paymentMethod: d.payment_method || d.paymentMethod || 'Visa •••• 4242',
+            cardColor: resolveCardColor(subCat, subName, d.card_color),
+            iconColor: d.icon_color || d.iconColor || '#0f172a',
+            logoType: (d.logo_type && d.logo_type !== 'generic') ? d.logo_type : resolveLogoType(subName),
+            notes: d.notes || null,
+          };
+        });
+        set({ subscriptions: parsed, isLoading: false, error: null });
+        return;
       }
-      set({ isLoading: false });
-    } catch {
-      set({ isLoading: false });
+      set({ subscriptions: [], isLoading: false });
+    } catch (err: any) {
+      const status = err?.response?.status;
+      if (status === 401) {
+        set({
+          subscriptions: [],
+          isLoading: false,
+          error: 'Sesi log masuk telah tamat. Sila Sign Out dan Sign In semula.',
+        });
+        return;
+      }
+      console.warn('Axios fetchSubscriptions failed:', err.message);
+      set({ isLoading: false, error: err.message || 'Gagal memuatkan langganan dari server.' });
     }
   },
 
-  addSubscription: async (item, userId = 'demo_user') => {
+  // Tambah subscription terus ke pangkalan data Laravel via Axios
+  addSubscription: async (item, userId = 'active_user') => {
+    const tempId = Date.now();
+    const cardColor = resolveCardColor(item.category, item.name, item.cardColor);
+    const logoType = item.logoType || resolveLogoType(item.name);
+
     const newSub: SubscriptionItem = {
       ...item,
-      id: Date.now(),
+      id: tempId,
       userId,
       isActive: item.isActive ?? true,
-      daysLeft: item.daysLeft || 14,
+      daysLeft: item.daysLeft ?? calculateDaysLeft(item.renewalDate),
       paymentMethod: item.paymentMethod || 'Visa •••• 4242',
-      cardColor: item.cardColor || '#BFDCF6',
+      cardColor,
+      iconColor: item.iconColor || '#0f172a',
+      logoType,
     };
 
     set((state) => ({
       subscriptions: [newSub, ...state.subscriptions],
     }));
 
+    const token = await getStoredToken();
+    if (!token || userId === 'demo_user') {
+      return;
+    }
+
     try {
-      await fetch('/api/subscriptions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...item,
-          userId,
-          price: item.price.toString(),
-        }),
-      });
-    } catch {
-      // Retained in local store
+      const payload = {
+        name: item.name,
+        price: item.price,
+        currency: item.currency || get().currency || 'MYR',
+        category: item.category,
+        billing_cycle: item.billingCycle,
+        renewal_date: item.renewalDate,
+        is_active: item.isActive ?? true,
+        remind_days_before: item.remindDaysBefore || 3,
+        payment_method: item.paymentMethod || 'Visa •••• 4242',
+        card_color: cardColor,
+        icon_color: newSub.iconColor,
+        logo_type: logoType,
+        notes: item.notes || null,
+      };
+      const created = await addSubApi(payload);
+      if (created && created.id) {
+        set((state) => ({
+          subscriptions: state.subscriptions.map((s) =>
+            s.id === tempId ? { ...s, id: created.id } : s
+          ),
+        }));
+      }
+    } catch (err) {
+      console.warn('Axios addSubscription server sync error:', err);
     }
   },
 
+  // Kemaskini subscription dalam database Laravel via Axios
   updateSubscription: async (id, updatedFields) => {
     set((state) => ({
       subscriptions: state.subscriptions.map((s) =>
@@ -411,31 +428,41 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
       ),
     }));
 
+    const token = await getStoredToken();
+    if (!token) return;
+
     try {
-      await fetch(`/api/subscriptions/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updatedFields),
-      });
-    } catch {
-      // Handled optimistically
+      const payload: any = { ...updatedFields };
+      if (updatedFields.billingCycle) payload.billing_cycle = updatedFields.billingCycle;
+      if (updatedFields.renewalDate) payload.renewal_date = updatedFields.renewalDate;
+      if (updatedFields.isActive !== undefined) payload.is_active = updatedFields.isActive;
+      if (updatedFields.paymentMethod) payload.payment_method = updatedFields.paymentMethod;
+      if (updatedFields.cardColor) payload.card_color = updatedFields.cardColor;
+      if (updatedFields.iconColor) payload.icon_color = updatedFields.iconColor;
+      if (updatedFields.logoType) payload.logo_type = updatedFields.logoType;
+      await updateSubApi(id, payload);
+    } catch (err) {
+      console.warn('Axios updateSubscription server sync error:', err);
     }
   },
 
+  // Padam subscription dari database Laravel via Axios
   deleteSubscription: async (id) => {
     set((state) => ({
       subscriptions: state.subscriptions.filter((s) => s.id !== id),
     }));
 
+    const token = await getStoredToken();
+    if (!token) return;
+
     try {
-      await fetch(`/api/subscriptions/${id}`, {
-        method: 'DELETE',
-      });
-    } catch {
-      // Handled optimistically
+      await deleteSubApi(id);
+    } catch (err) {
+      console.warn('Axios deleteSubscription server sync error:', err);
     }
   },
 
+  // Toggle status aktif / tidak aktif via Axios
   toggleActive: async (id) => {
     const sub = get().subscriptions.find((s) => s.id === id);
     if (!sub) return;
@@ -447,14 +474,13 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
       ),
     }));
 
+    const token = await getStoredToken();
+    if (!token) return;
+
     try {
-      await fetch(`/api/subscriptions/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isActive: newStatus }),
-      });
-    } catch {
-      // Handled optimistically
+      await toggleSubApi(id);
+    } catch (err) {
+      console.warn('Axios toggleActive server sync error:', err);
     }
   },
 

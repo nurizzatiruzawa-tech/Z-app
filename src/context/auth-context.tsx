@@ -1,10 +1,14 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { Platform } from 'react-native';
-import { ClerkProvider, useUser, useAuth } from './clerk-adapter';
-import { tokenCache } from '@/utils/cache';
-
-const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
-const STORAGE_PROFILE_KEY = 'recurly_user_profile_cache';
+import {
+  login as apiLogin,
+  register as apiRegister,
+  logout as apiLogout,
+  getStoredUser,
+  getStoredToken,
+  setStoredUser,
+} from '@/services/services';
+import { initApiBaseUrl } from '@/services/api';
+import { useSubscriptionStore } from '@/store/useSubscriptionStore';
 
 export interface AuthUser {
   id: string;
@@ -28,135 +32,150 @@ export function formatDisplayName(rawName?: string | null, email?: string | null
   return 'Guest User';
 }
 
-async function saveToStorage(data: any) {
-  try {
-    const val = JSON.stringify(data);
-    if (Platform.OS !== 'web') {
-      const SecureStore = await import('expo-secure-store');
-      await SecureStore.setItemAsync(STORAGE_PROFILE_KEY, val);
-    } else if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(STORAGE_PROFILE_KEY, val);
-    }
-  } catch {}
-}
-
-async function loadFromStorage(): Promise<{ name?: string; email?: string; isLoggedIn?: boolean } | null> {
-  try {
-    let raw: string | null = null;
-    if (Platform.OS !== 'web') {
-      const SecureStore = await import('expo-secure-store');
-      raw = await SecureStore.getItemAsync(STORAGE_PROFILE_KEY);
-    } else if (typeof window !== 'undefined' && window.localStorage) {
-      raw = window.localStorage.getItem(STORAGE_PROFILE_KEY);
-    }
-    if (raw) {
-      return JSON.parse(raw);
-    }
-  } catch {}
-  return null;
-}
-
-async function clearFromStorage() {
-  try {
-    if (Platform.OS !== 'web') {
-      const SecureStore = await import('expo-secure-store');
-      await SecureStore.deleteItemAsync(STORAGE_PROFILE_KEY);
-    } else if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.removeItem(STORAGE_PROFILE_KEY);
-    }
-  } catch {}
-}
-
 interface AppAuthContextType {
   isLoaded: boolean;
   isSignedIn: boolean;
   user: AuthUser | null;
   isClerkConfigured: boolean;
+  login: (email: string, password: string) => Promise<any>;
+  register: (name: string, email: string, password: string) => Promise<any>;
   signOut: () => Promise<void>;
   signInAsGuest: () => void;
   setUserProfile: (profile: { name?: string; email?: string; isLoggedIn?: boolean }) => Promise<void>;
 }
 
 const AppAuthContext = createContext<AppAuthContextType>({
-  isLoaded: true,
-  isSignedIn: true,
-  user: {
-    id: 'demo_user',
-    fullName: 'Guest User',
-    primaryEmailAddress: { emailAddress: 'guest@recurly.app' },
-    imageUrl: null,
-  },
+  isLoaded: false,
+  isSignedIn: false,
+  user: null,
   isClerkConfigured: false,
+  login: async () => {},
+  register: async () => {},
   signOut: async () => {},
   signInAsGuest: () => {},
   setUserProfile: async () => {},
 });
 
-function ClerkAuthBridge({ children }: { children: React.ReactNode }) {
-  const { user: clerkUser, isLoaded: isUserLoaded, isSignedIn: isClerkSignedIn } = useUser();
-  const { signOut: clerkSignOut } = useAuth();
-  const [customProfile, setCustomProfile] = useState<{ name?: string; email?: string; isLoggedIn?: boolean } | null>(null);
-  const [guestUser, setGuestUser] = useState<AuthUser | null>(null);
+export function AppAuthProvider({ children }: { children: React.ReactNode }) {
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [isSignedIn, setIsSignedIn] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(null);
 
+  // Semak token & profil yang disimpan semasa apl dimulakan
   useEffect(() => {
-    loadFromStorage().then((saved) => {
-      if (saved) {
-        setCustomProfile(saved);
+    async function initAuth() {
+      try {
+        await initApiBaseUrl();
+        const token = await getStoredToken();
+        const stored = await getStoredUser();
+
+        if (token && stored) {
+          setUser({
+            id: String(stored.id || 'user_1'),
+            fullName: stored.name || formatDisplayName(null, stored.email),
+            primaryEmailAddress: stored.email ? { emailAddress: stored.email } : null,
+            imageUrl: null,
+          });
+          setIsSignedIn(true);
+
+          // Sahkan token di latar belakang supaya token tamat tempoh tidak tunjuk data kosong
+          import('@/services/api').then(({ api, setStoredToken, setStoredUser }) => {
+            api.get('/user').then((res) => {
+              if (res?.data?.id) {
+                setStoredUser(res.data);
+                setUser({
+                  id: String(res.data.id),
+                  fullName: res.data.name || formatDisplayName(null, res.data.email),
+                  primaryEmailAddress: res.data.email ? { emailAddress: res.data.email } : null,
+                  imageUrl: null,
+                });
+              }
+            }).catch(async (err) => {
+              if (err?.response?.status === 401) {
+                await setStoredToken(null);
+                await setStoredUser(null);
+                useSubscriptionStore.getState().clearSubscriptions();
+                setUser(null);
+                setIsSignedIn(false);
+              }
+            });
+          }).catch(() => {});
+        } else if (stored && stored.isLoggedIn && stored.id === 'demo_user') {
+          setUser({
+            id: 'demo_user',
+            fullName: stored.name || 'Demo Guest',
+            primaryEmailAddress: stored.email ? { emailAddress: stored.email } : null,
+            imageUrl: null,
+          });
+          setIsSignedIn(true);
+        }
+      } catch (err) {
+        console.warn('Error restoring auth:', err);
+      } finally {
+        setIsLoaded(true);
       }
-    });
+    }
+
+    initAuth();
   }, []);
 
-  const setUserProfile = async (profile: { name?: string; email?: string; isLoggedIn?: boolean }) => {
-    setCustomProfile((prev) => {
-      const updated = { ...prev, ...profile };
-      saveToStorage(updated);
-      return updated;
-    });
+  const login = async (email: string, password: string) => {
+    useSubscriptionStore.getState().clearSubscriptions();
+    const result = await apiLogin(email, password);
+    if (result.user) {
+      const authUser: AuthUser = {
+        id: String(result.user.id),
+        fullName: result.user.name || formatDisplayName(null, result.user.email),
+        primaryEmailAddress: { emailAddress: result.user.email },
+        imageUrl: null,
+      };
+      setUser(authUser);
+      setIsSignedIn(true);
+    }
+    return result;
   };
 
-  const isLoaded = isUserLoaded;
-  const isSignedIn = Boolean(isClerkSignedIn || guestUser !== null || customProfile?.isLoggedIn);
-
-  const clerkEmail = clerkUser?.primaryEmailAddress?.emailAddress;
-  const activeEmail = clerkEmail || customProfile?.email || guestUser?.primaryEmailAddress?.emailAddress || null;
-
-  const resolvedName =
-    clerkUser?.fullName ||
-    [clerkUser?.firstName, clerkUser?.lastName].filter(Boolean).join(' ') ||
-    clerkUser?.firstName ||
-    customProfile?.name ||
-    guestUser?.fullName ||
-    (activeEmail ? formatDisplayName(null, activeEmail) : null);
-
-  const user: AuthUser | null = isSignedIn
-    ? {
-        id: clerkUser?.id || (guestUser ? guestUser.id : 'user_active'),
-        fullName: resolvedName || 'User',
-        primaryEmailAddress: activeEmail ? { emailAddress: activeEmail } : null,
-        imageUrl: clerkUser?.imageUrl || null,
-      }
-    : null;
+  // Register ke database MySQL tanpa log masuk automatik (ikut aliran Sign In selepas Create Account)
+  const register = async (name: string, email: string, password: string) => {
+    return await apiRegister(name, email, password, false);
+  };
 
   const signOut = async () => {
-    if (isClerkSignedIn) {
-      try {
-        await clerkSignOut();
-      } catch {}
-    }
-    setGuestUser(null);
-    setCustomProfile(null);
-    await clearFromStorage();
+    await apiLogout();
+    useSubscriptionStore.getState().clearSubscriptions();
+    setUser(null);
+    setIsSignedIn(false);
   };
 
-  const signInAsGuest = () => {
+  const signInAsGuest = async () => {
+    await apiLogout();
+    useSubscriptionStore.getState().clearSubscriptions();
     const guest: AuthUser = {
       id: 'demo_user',
-      fullName: 'Guest User',
+      fullName: 'Demo Guest',
       primaryEmailAddress: { emailAddress: 'guest@recurly.app' },
       imageUrl: null,
     };
-    setGuestUser(guest);
-    setUserProfile({ name: 'Guest User', email: 'guest@recurly.app', isLoggedIn: true });
+    setUser(guest);
+    setIsSignedIn(true);
+    await setStoredUser({ id: 'demo_user', name: 'Demo Guest', email: 'guest@recurly.app', isLoggedIn: true });
+  };
+
+  const setUserProfile = async (profile: { name?: string; email?: string; isLoggedIn?: boolean }) => {
+    setUser((prev) => ({
+      id: prev?.id || 'user_1',
+      fullName: profile.name || prev?.fullName || 'User',
+      primaryEmailAddress: profile.email ? { emailAddress: profile.email } : prev?.primaryEmailAddress || null,
+      imageUrl: null,
+    }));
+    if (typeof profile.isLoggedIn === 'boolean') {
+      setIsSignedIn(profile.isLoggedIn);
+    }
+    await setStoredUser({
+      name: profile.name,
+      email: profile.email,
+      isLoggedIn: profile.isLoggedIn,
+    });
   };
 
   return (
@@ -165,80 +184,9 @@ function ClerkAuthBridge({ children }: { children: React.ReactNode }) {
         isLoaded,
         isSignedIn,
         user,
-        isClerkConfigured: true,
-        signOut,
-        signInAsGuest,
-        setUserProfile,
-      }}>
-      {children}
-    </AppAuthContext.Provider>
-  );
-}
-
-function LocalAuthBridge({ children }: { children: React.ReactNode }) {
-  const [isSignedIn, setIsSignedIn] = useState(true);
-  const [user, setUser] = useState<AuthUser | null>({
-    id: 'demo_user',
-    fullName: 'Guest User',
-    primaryEmailAddress: { emailAddress: 'guest@recurly.app' },
-    imageUrl: null,
-  });
-
-  useEffect(() => {
-    loadFromStorage().then((saved) => {
-      if (saved) {
-        setUser({
-          id: 'saved_user',
-          fullName: formatDisplayName(saved.name, saved.email),
-          primaryEmailAddress: saved.email ? { emailAddress: saved.email } : null,
-          imageUrl: null,
-        });
-        if (typeof saved.isLoggedIn === 'boolean') {
-          setIsSignedIn(saved.isLoggedIn);
-        }
-      }
-    });
-  }, []);
-
-  const setUserProfile = async (profile: { name?: string; email?: string; isLoggedIn?: boolean }) => {
-    setUser((prev) => ({
-      id: prev?.id || 'saved_user',
-      fullName: formatDisplayName(profile.name || prev?.fullName, profile.email || prev?.primaryEmailAddress?.emailAddress),
-      primaryEmailAddress: profile.email
-        ? { emailAddress: profile.email }
-        : prev?.primaryEmailAddress || null,
-      imageUrl: null,
-    }));
-    if (typeof profile.isLoggedIn === 'boolean') {
-      setIsSignedIn(profile.isLoggedIn);
-    }
-    await saveToStorage(profile);
-  };
-
-  const signOut = async () => {
-    setIsSignedIn(false);
-    setUser(null);
-    await clearFromStorage();
-  };
-
-  const signInAsGuest = () => {
-    setIsSignedIn(true);
-    setUser({
-      id: 'demo_user',
-      fullName: 'Guest User',
-      primaryEmailAddress: { emailAddress: 'guest@recurly.app' },
-      imageUrl: null,
-    });
-    saveToStorage({ name: 'Guest User', email: 'guest@recurly.app', isLoggedIn: true });
-  };
-
-  return (
-    <AppAuthContext.Provider
-      value={{
-        isLoaded: true,
-        isSignedIn,
-        user,
         isClerkConfigured: false,
+        login,
+        register,
         signOut,
         signInAsGuest,
         setUserProfile,
@@ -246,42 +194,6 @@ function LocalAuthBridge({ children }: { children: React.ReactNode }) {
       {children}
     </AppAuthContext.Provider>
   );
-}
-
-class ClerkErrorBoundary extends React.Component<
-  { children: React.ReactNode; fallback: React.ReactNode },
-  { hasError: boolean }
-> {
-  constructor(props: any) {
-    super(props);
-    this.state = { hasError: false };
-  }
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-  componentDidCatch(error: any) {
-    console.warn('Clerk auth failed on platform, falling back to local auth mode:', error);
-  }
-  render() {
-    if (this.state.hasError) {
-      return this.props.fallback;
-    }
-    return this.props.children;
-  }
-}
-
-export function AppAuthProvider({ children }: { children: React.ReactNode }) {
-  if (Platform.OS !== 'web' && publishableKey) {
-    return (
-      <ClerkErrorBoundary fallback={<LocalAuthBridge>{children}</LocalAuthBridge>}>
-        <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
-          <ClerkAuthBridge>{children}</ClerkAuthBridge>
-        </ClerkProvider>
-      </ClerkErrorBoundary>
-    );
-  }
-
-  return <LocalAuthBridge>{children}</LocalAuthBridge>;
 }
 
 export function useAppAuth() {

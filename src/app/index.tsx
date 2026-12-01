@@ -1,10 +1,11 @@
-import React from 'react';
-import { View, Text, TouchableOpacity, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAppAuth } from '@/context/auth-context';
 import { useRouter } from 'expo-router';
+import { Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function OnboardingScreen() {
   const router = useRouter();
+  const { isSignedIn } = useAppAuth();
   const { width } = useWindowDimensions();
   const safeWidth = width && width > 0 ? width : 390;
   const artGridWidth = Math.min(safeWidth - 48, 420);
@@ -59,7 +60,7 @@ export default function OnboardingScreen() {
 
         {/* Get Started Button */}
         <TouchableOpacity
-          onPress={() => router.replace('/(tabs)')}
+          onPress={() => router.replace(isSignedIn ? '/(tabs)' : '/(auth)/sign-in')}
           activeOpacity={0.9}
           className="w-full py-4 rounded-full bg-white items-center justify-center shadow-lg shadow-black/20 mb-3">
           <Text className="text-slate-900 font-extrabold text-base">Get Started</Text>

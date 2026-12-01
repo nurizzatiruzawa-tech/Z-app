@@ -44,6 +44,12 @@ const PASTEL_COLORS = [
   { name: 'Rose', value: '#FEE2E2' },
 ];
 
+function getDefaultNextMonthDate(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 30);
+  return d.toISOString().split('T')[0];
+}
+
 function SubscriptionForm({
   subscriptionToEdit,
   onClose,
@@ -65,7 +71,9 @@ function SubscriptionForm({
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>(
     subscriptionToEdit?.billingCycle === 'yearly' ? 'yearly' : 'monthly'
   );
-  const [renewalDate, setRenewalDate] = useState(subscriptionToEdit?.renewalDate || '2026-11-25');
+  const [renewalDate, setRenewalDate] = useState(
+    () => subscriptionToEdit?.renewalDate || getDefaultNextMonthDate()
+  );
   const [remindDaysBefore, setRemindDaysBefore] = useState(subscriptionToEdit?.remindDaysBefore || 3);
   const [paymentMethod, setPaymentMethod] = useState(isPresetPayment ? initialPayment : 'Custom');
   const [customPaymentMethod, setCustomPaymentMethod] = useState(isPresetPayment ? '' : initialPayment);

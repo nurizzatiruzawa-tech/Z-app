@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
   ScrollView,
+  RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
+import { useAppAuth } from '@/context/auth-context';
 import {
   Search,
   Plus,
@@ -27,6 +30,7 @@ import { ConfirmDeleteModal } from '@/components/confirm-delete-modal';
 import { BrandIcon } from '@/components/brand-icon';
 
 export default function SubscriptionsScreen() {
+  const { user, isSignedIn } = useAppAuth();
   const {
     subscriptions,
     searchQuery,
@@ -37,12 +41,29 @@ export default function SubscriptionsScreen() {
     setActiveFilter,
     toggleActive,
     deleteSubscription,
+    fetchSubscriptions,
     currency,
   } = useSubscriptionStore();
 
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedSubForEdit, setSelectedSubForEdit] = useState<SubscriptionItem | null>(null);
   const [selectedSubForDelete, setSelectedSubForDelete] = useState<SubscriptionItem | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const userId = user?.id;
+  useFocusEffect(
+    useCallback(() => {
+      if (isSignedIn && userId) {
+        fetchSubscriptions(userId);
+      }
+    }, [isSignedIn, userId, fetchSubscriptions])
+  );
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchSubscriptions(user?.id);
+    setRefreshing(false);
+  };
 
   const filtered = subscriptions.filter((sub) => {
     const matchesSearch = sub.name.toLowerCase().includes(searchQuery.toLowerCase());
@@ -155,13 +176,32 @@ export default function SubscriptionsScreen() {
         </View>
 
         {/* Subscriptions List */}
-        <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 130 }}>
+        <ScrollView
+          style={{ flex: 1 }}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#F1654C" />
+          }
+          contentContainerStyle={{ paddingBottom: 130 }}>
           {filtered.length === 0 ? (
-            <View className="p-10 rounded-3xl bg-white border border-slate-200 items-center justify-center mt-4">
-              <Text className="text-base font-bold text-slate-900 mt-2">No matching subscriptions</Text>
-              <Text className="text-xs text-slate-400 text-center mt-1">
-                Try adjusting your search query or filters.
+            <View className="p-8 rounded-3xl bg-white border border-slate-200 items-center justify-center mt-4">
+              <Text className="text-base font-black text-slate-900 mt-2">
+                {subscriptions.length === 0 ? 'No subscriptions yet' : 'No matching subscriptions'}
               </Text>
+              <Text className="text-xs text-slate-400 text-center mt-1 mb-4">
+                {subscriptions.length === 0
+                  ? 'Add your first subscription plan to track billing and sync with web.'
+                  : 'Try adjusting your search query or filters.'}
+              </Text>
+              {subscriptions.length === 0 && (
+                <TouchableOpacity
+                  onPress={handleOpenAdd}
+                  style={{ backgroundColor: '#F1654C' }}
+                  className="px-5 py-2.5 rounded-full flex-row items-center gap-1.5">
+                  <Plus size={14} color="#FFFFFF" />
+                  <Text className="text-xs font-bold text-white">Add Plan</Text>
+                </TouchableOpacity>
+              )}
             </View>
           ) : (
             filtered.map((sub) => (

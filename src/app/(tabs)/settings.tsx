@@ -1,5 +1,10 @@
 import { ConfirmSignOutModal } from '@/components/confirm-sign-out-modal';
 import { useAppAuth } from '@/context/auth-context';
+import {
+  CURRENT_BASE_URL,
+  setApiBaseUrl,
+  testApiConnection,
+} from '@/services/api';
 import { useSubscriptionStore } from '@/store/useSubscriptionStore';
 import { useRouter } from 'expo-router';
 import {
@@ -10,23 +15,32 @@ import {
 } from 'lucide-react-native';
 import React, { useState } from 'react';
 import {
+  Alert,
   Platform,
   ScrollView,
   Switch,
   Text,
   TouchableOpacity,
-  View,
+  View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function SettingsScreen() {
   const router = useRouter();
   const { user, isSignedIn, signOut } = useAppAuth();
-  const { currency, setCurrency, initCurrency } = useSubscriptionStore();
+  const { currency, setCurrency, initCurrency, fetchSubscriptions } = useSubscriptionStore();
 
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [emailAlertsEnabled, setEmailAlertsEnabled] = useState(true);
   const [signOutModalVisible, setSignOutModalVisible] = useState(false);
+
+  // API Connection State
+  const [apiUrl, setApiUrl] = useState(CURRENT_BASE_URL);
+  const [isEditingUrl, setIsEditingUrl] = useState(false);
+  const [testingApi, setTestingApi] = useState(false);
+  const [apiStatus, setApiStatus] = useState<string | null>(null);
+  const [isApiSuccess, setIsApiSuccess] = useState<boolean | null>(null);
+  const [syncing, setSyncing] = useState(false);
 
   React.useEffect(() => {
     initCurrency();
@@ -43,6 +57,71 @@ export default function SettingsScreen() {
     setSignOutModalVisible(false);
     await signOut();
     router.replace('/(auth)/sign-in');
+  };
+
+  const handleTestConnection = async () => {
+    setTestingApi(true);
+    setApiStatus('Menyambung ke server...');
+    setIsApiSuccess(null);
+
+    const result = await testApiConnection(apiUrl);
+    setTestingApi(false);
+
+    if (result.success) {
+      setIsApiSuccess(true);
+      if (isSignedIn && user?.id && user.id !== 'demo_user') {
+        await fetchSubscriptions(user.id);
+        const state = useSubscriptionStore.getState();
+        if (state.error) {
+          setApiStatus(`Server dihubungi, tetapi sync gagal: ${state.error}`);
+        } else {
+          setApiStatus(`Berjaya! ${state.subscriptions.length} langganan diselaraskan daripada database.`);
+        }
+      } else {
+        setApiStatus('Berjaya disambungkan ke server! Sila log masuk akaun untuk selaras data.');
+      }
+    } else {
+      setIsApiSuccess(false);
+      setApiStatus(`Gagal menyambung: ${result.error}`);
+    }
+  };
+
+  const handleSyncPress = async () => {
+    if (!isSignedIn || !user?.id || user.id === 'demo_user') {
+      const msg = 'Anda sedang dalam mod Guest. Sila Sign In menggunakan akaun yang sama seperti web untuk sync data.';
+      if (Platform.OS === 'web') window.alert(msg);
+      else Alert.alert('Perlu Log Masuk', msg);
+      return;
+    }
+    setSyncing(true);
+    await fetchSubscriptions(user.id);
+    setSyncing(false);
+
+    const state = useSubscriptionStore.getState();
+    if (state.error) {
+      setIsApiSuccess(false);
+      setApiStatus(`Gagal sync: ${state.error}`);
+      if (Platform.OS === 'web') window.alert(`Gagal sync: ${state.error}`);
+      else Alert.alert('Gagal Sync', state.error);
+    } else {
+      setIsApiSuccess(true);
+      const okMsg = `Berjaya! ${state.subscriptions.length} langganan diselaraskan dari database.`;
+      setApiStatus(okMsg);
+      if (Platform.OS === 'web') window.alert(okMsg);
+      else Alert.alert('Diselaraskan', okMsg);
+    }
+  };
+
+  const handleSaveApiUrl = () => {
+    setApiBaseUrl(apiUrl);
+    setIsEditingUrl(false);
+    const msg = `URL API telah ditukar kepada: ${apiUrl}`;
+    if (Platform.OS === 'web') {
+      window.alert(msg);
+    } else {
+      Alert.alert('URL Disimpan', msg);
+    }
+    handleTestConnection();
   };
 
   return (
@@ -78,7 +157,7 @@ export default function SettingsScreen() {
               <View className="flex-row items-center gap-1.5 mt-1.5">
                 <View className="bg-orange-50 px-2.5 py-0.5 rounded-full border border-orange-200">
                   <Text style={{ color: '#F1654C' }} className="text-[10px] font-bold">
-                    {isSignedIn ? 'Active Account' : 'Guest Account'}
+                    {isSignedIn ? 'Active Database Account' : 'Guest Account'}
                   </Text>
                 </View>
               </View>
@@ -156,9 +235,13 @@ export default function SettingsScreen() {
             <Text className="text-sm font-black text-slate-900">About Recurly</Text>
           </View>
           <Text className="text-xs text-slate-500 leading-5">
-            A payment model where customers pay a recurring fee at set intervals (such as weekly, monthly, or annually) in exchange for ongoing access to a product, service, or digital content
+            A recurring payment and subscription tracker app. Integrated with Recurlly Web backend via Axios REST API.
           </Text>
           <View className="flex-row items-center justify-between pt-3 mt-3 border-t border-slate-100 text-xs">
+            <Text className="text-xs text-slate-400">Database Engine</Text>
+            <Text className="text-xs text-slate-700 font-bold">MySQL (Shared with Web)</Text>
+          </View>
+          <View className="flex-row items-center justify-between pt-2 mt-2 border-t border-slate-100 text-xs">
             <Text className="text-xs text-slate-400">Version</Text>
             <Text className="text-xs text-slate-700 font-bold">1.0.0 (JS Mastery 2026)</Text>
           </View>

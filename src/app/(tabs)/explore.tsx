@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -23,7 +23,7 @@ import {
   ChevronRight,
   ArrowRight,
 } from 'lucide-react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import {
   useSubscriptionStore,
   formatCurrency,
@@ -31,6 +31,7 @@ import {
 } from '@/store/useSubscriptionStore';
 import { BrandIcon } from '@/components/brand-icon';
 import { SubscriptionModal } from '@/components/subscription-modal';
+import { useAppAuth } from '@/context/auth-context';
 
 interface PlanTier {
   name: string;
@@ -419,9 +420,31 @@ const EXPLORE_CATEGORIES = [
   'Design',
 ];
 
+function getDefaultRenewalDate(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 30);
+  return d.toISOString().split('T')[0];
+}
+
+let tempPrefillCounter = 1;
+function nextTempId(): number {
+  tempPrefillCounter += 1;
+  return tempPrefillCounter;
+}
+
 export default function ExploreScreen() {
   const router = useRouter();
-  const { subscriptions, addSubscription, currency } = useSubscriptionStore();
+  const { user, isSignedIn } = useAppAuth();
+  const { subscriptions, addSubscription, fetchSubscriptions, currency } = useSubscriptionStore();
+
+  const userId = user?.id;
+  useFocusEffect(
+    useCallback(() => {
+      if (isSignedIn && userId) {
+        fetchSubscriptions(userId);
+      }
+    }, [isSignedIn, userId, fetchSubscriptions])
+  );
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -498,12 +521,12 @@ export default function ExploreScreen() {
     };
 
     const newSubInput = {
-      name: app.name,
+      name: `${app.name} (${defaultTier.name})`,
       price: defaultTier.price,
-      currency: 'USD',
+      currency: currency || 'MYR',
       category: app.category,
       billingCycle: defaultTier.billingCycle,
-      renewalDate: '2026-12-18',
+      renewalDate: getDefaultRenewalDate(),
       remindDaysBefore: 3,
       paymentMethod: 'Visa •••• 4242',
       cardColor: app.cardColor,
@@ -512,7 +535,7 @@ export default function ExploreScreen() {
       isActive: true,
     };
 
-    await addSubscription(newSubInput);
+    await addSubscription(newSubInput, user?.id);
     showToast(app.name);
   };
 
@@ -522,12 +545,12 @@ export default function ExploreScreen() {
     const chosenTier = selectedApp.tiers[selectedTierIndex] || selectedApp.tiers[0];
 
     const newSubInput = {
-      name: selectedApp.name,
+      name: `${selectedApp.name} (${chosenTier.name})`,
       price: chosenTier.price,
-      currency: 'USD',
+      currency: currency || 'MYR',
       category: selectedApp.category,
       billingCycle: chosenTier.billingCycle,
-      renewalDate: '2026-12-18',
+      renewalDate: getDefaultRenewalDate(),
       remindDaysBefore: 3,
       paymentMethod: 'Visa •••• 4242',
       cardColor: selectedApp.cardColor,
@@ -536,7 +559,7 @@ export default function ExploreScreen() {
       isActive: true,
     };
 
-    await addSubscription(newSubInput);
+    await addSubscription(newSubInput, user?.id);
     const appName = selectedApp.name;
     setSelectedApp(null);
     showToast(appName);
@@ -546,14 +569,14 @@ export default function ExploreScreen() {
   const handleOpenCustomPrefill = (app: ExploreAppItem, tier?: PlanTier) => {
     const t = tier || app.tiers[0];
     const prefill: SubscriptionItem = {
-      id: Date.now(),
-      userId: 'demo_user',
-      name: app.name,
+      id: nextTempId(),
+      userId: user?.id || 'active_user',
+      name: t ? `${app.name} (${t.name})` : app.name,
       price: t ? t.price : app.basePrice,
-      currency: 'USD',
+      currency: currency || 'MYR',
       category: app.category,
       billingCycle: t ? t.billingCycle : 'monthly',
-      renewalDate: '2026-12-18',
+      renewalDate: getDefaultRenewalDate(),
       daysLeft: 30,
       remindDaysBefore: 3,
       paymentMethod: 'Visa •••• 4242',
