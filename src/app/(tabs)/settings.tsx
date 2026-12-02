@@ -78,7 +78,7 @@ export default function SettingsScreen() {
           setApiStatus(`Berjaya! ${state.subscriptions.length} langganan diselaraskan daripada database.`);
         }
       } else {
-        setApiStatus('Berjaya disambungkan ke server! Sila log masuk akaun untuk selaras data.');
+        setApiStatus('Berjaya disambungkan! Sila log masuk akaun untuk selaras data.');
       }
     } else {
       setIsApiSuccess(false);
@@ -155,11 +155,6 @@ export default function SettingsScreen() {
               <Text className="text-base font-black text-slate-900">{displayName}</Text>
               <Text className="text-xs text-slate-500 font-medium">{email}</Text>
               <View className="flex-row items-center gap-1.5 mt-1.5">
-                <View className="bg-orange-50 px-2.5 py-0.5 rounded-full border border-orange-200">
-                  <Text style={{ color: '#F1654C' }} className="text-[10px] font-bold">
-                    {isSignedIn ? 'Active Database Account' : 'Guest Account'}
-                  </Text>
-                </View>
               </View>
             </View>
           </View>
@@ -235,15 +230,15 @@ export default function SettingsScreen() {
             <Text className="text-sm font-black text-slate-900">About Recurly</Text>
           </View>
           <Text className="text-xs text-slate-500 leading-5">
-            A recurring payment and subscription tracker app. Integrated with Recurlly Web backend via Axios REST API.
+            A recurring payment and subscription tracker app. 
           </Text>
           <View className="flex-row items-center justify-between pt-3 mt-3 border-t border-slate-100 text-xs">
             <Text className="text-xs text-slate-400">Database Engine</Text>
-            <Text className="text-xs text-slate-700 font-bold">MySQL (Shared with Web)</Text>
+            <Text className="text-xs text-slate-700 font-bold">MySQL</Text>
           </View>
           <View className="flex-row items-center justify-between pt-2 mt-2 border-t border-slate-100 text-xs">
             <Text className="text-xs text-slate-400">Version</Text>
-            <Text className="text-xs text-slate-700 font-bold">1.0.0 (JS Mastery 2026)</Text>
+            <Text className="text-xs text-slate-700 font-bold">1.0.0</Text>
           </View>
         </View>
       </ScrollView>
